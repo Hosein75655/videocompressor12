@@ -1,0 +1,169 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Create Project Structure
+        run: |
+          mkdir -p app/src/main/java/ir/hzare/video_compressor
+          mkdir -p app/src/main/res/values
+
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.2.0" apply false
+          }
+          EOF
+
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "VideoCompressor"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2048M
+          EOF
+
+          cat << 'EOF' > app/build.gradle.kts
+          plugins { id("com.android.application") }
+          android {
+              namespace = "ir.hzare.video_compressor"
+              compileSdk = 34
+              defaultConfig {
+                  applicationId = "ir.hzare.video_compressor"
+                  minSdk = 24
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+          dependencies {
+              implementation("androidx.core:core-ktx:1.12.0")
+              implementation("androidx.appcompat:appcompat:1.6.1")
+              implementation("com.google.android.material:material:1.11.0")
+              implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+              implementation("androidx.media3:media3-transformer:1.2.1")
+              implementation("androidx.media3:media3-exoplayer:1.2.1")
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+              <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+              <application
+                  android:allowBackup="true"
+                  android:label="فشرده‌ساز ویدیو"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.VideoCompressor">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/styles.xml
+          <resources>
+              <style name="Theme.VideoCompressor" parent="Theme.MaterialComponents.Light.NoActionBar">
+                  <item name="colorPrimary">#2E5A36</item>
+                  <item name="colorPrimaryDark">#1E3B23</item>
+                  <item name="colorAccent">#8B5A2B</item>
+              </style>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/ir/hzare/video_compressor/MainActivity.kt
+          package ir.hzare.video_compressor
+
+          import android.os.Bundle
+          import android.view.View
+          import android.widget.Button
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import androidx.appcompat.app.AppCompatActivity
+
+          class MainActivity : AppCompatActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  
+                  val rootLayout = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(40, 40, 40, 40)
+                      setBackgroundColor(0xFFF4F1EA.toInt())
+                  }
+
+                  val loginLayout = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = android.view.Gravity.CENTER
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
+                      
+                      val title = TextView(this@MainActivity).apply {
+                          text = "مهندس حسین زارع"
+                          textSize = 28f
+                          setTextColor(0xFF8B5A2B.toInt())
+                          gravity = android.view.Gravity.CENTER
+                          setPadding(0, 0, 0, 50)
+                      }
+                      
+                      val btnLogin = Button(this@MainActivity).apply {
+                          text = "ورود به برنامه"
+                          textSize = 18f
+                          setBackgroundColor(0xFF2E5A36.toInt())
+                          setTextColor(0xFFFFFFFF.toInt())
+                      }
+                      
+                      addView(title)
+                      addView(btnLogin)
+                      
+                      btnLogin.setOnClickListener {
+                          this.visibility = View.GONE
+                      }
+                  }
+                  
+                  rootLayout.addView(loginLayout)
+                  setContentView(rootLayout)
+              }
+          }
+          EOF
+
+      - name: Build with Gradle
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
+
